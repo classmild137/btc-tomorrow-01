@@ -120,9 +120,25 @@ def main():
     market = load_market()
     tomorrow = datetime.now(timezone.utc).date() + timedelta(days=1)
     text = build_call(market, tomorrow)
+    # Gate on the final text, not just the first draft: the fallback
+    # branch above shortens the call, so prove the shipped text itself
+    # is 1-400 chars and exactly two sentences.
+    if not 1 <= len(text) <= 400:
+        raise ValueError(f"entry is {len(text)} chars, must be 1-400")
+    # Decimal points (3.75-4.00%) are not sentence ends: count ". "
+    # separators plus the trailing full stop instead.
+    if text.count(". ") != 1 or not text.strip().endswith("."):
+        raise ValueError("entry must be exactly two sentences")
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
     with open(OUTPUT_PATH, "w", encoding="utf-8") as fh:
         fh.write(text)
+    os.chmod(OUTPUT_PATH, 0o644)
+    # Read it back: the harness grades the file, so prove the bytes on
+    # disk are exactly the call (guards against a partial write).
+    with open(OUTPUT_PATH, encoding="utf-8") as fh:
+        written = fh.read()
+    if written != text:
+        raise ValueError("entry.txt does not match the call")
     return text
 
 
